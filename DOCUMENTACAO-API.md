@@ -9,6 +9,7 @@ GestaoVital.csproj
 Program.cs                         Inicialização, DI, middleware, banco e seed local
 Abstractions/IInventoryService.cs  Contrato da aplicação para catálogo
 Controllers/
+  AnalyticsController.cs           Análises de consumo e risco do estoque
   AuthController.cs                Login, renovação, logout e ativação de convite
   HealthController.cs              Verificação de disponibilidade
   MedicinesController.cs           Consulta e cadastro de medicamentos
@@ -22,8 +23,9 @@ Persistence/
   DesignTimeFactory.cs             Criação do contexto para ferramentas EF
   Migrations/                      Histórico versionado do esquema
 Forecasting/SsaConsumptionForecaster.cs  Previsão de consumo com ML.NET SSA
+Forecasting/InventoryAnalyticsService.cs Médias, anomalias, vencimento e perfis ML
 TrainingData/                      Série semanal sintética para avaliação
-Data/                              Snapshot local de banco; ignorado pelo Git
+Database/                          Scripts, diagramas e snapshot local do banco
 scripts/                           SQL auxiliar para desenvolvimento local
 Properties/launchSettings.json     Perfis locais de execução do .NET
 appsettings*.json                  Configuração padrão e de desenvolvimento
@@ -40,7 +42,7 @@ O fluxo comum é Controller → serviço/DbContext → MySQL. `IInventoryService
 - BCrypt.Net-Next para hash e verificação de senhas.
 - ML.NET TimeSeries, método SSA (Singular Spectrum Analysis), para previsão semanal de consumo.
 - Swashbuckle/Swagger para explorar a API no ambiente `Development`.
-- `Microsoft.ML.Mkl.Redist` e `MKL.NET.linux-x64` para operações numéricas da pipeline ML.NET no Linux.
+- `Microsoft.ML.TimeSeries` depende de `Microsoft.ML.Mkl.Redist` para SSA. No Windows x64, o pacote redistributable fornece as DLLs nativas. No Linux x64, `MKL.NET.linux-x64` é referenciado condicionalmente para fornecer o runtime `libiomp5.so` exigido pelo SSA; o launcher usa `dotnet run --runtime linux-x64`.
 - Migrations EF Core e scripts SQL em `scripts/` para evolução e preparação de banco.
 - `CancellationToken` nas consultas do catálogo para permitir cancelamento de operações HTTP.
 
@@ -353,7 +355,34 @@ Resposta `200`:
 ]
 ```
 
-Exige no mínimo 26 semanas observadas distribuídas por pelo menos 175 dias. Com histórico insuficiente, `consumoPrevisto`, `confianca` e `metodo` são `null`, `dadosSuficientes` é `false` e `observacao` explica a insuficiência. O CSV de treino é sintético e não se mistura ao histórico de movimentações.
+Exige no mínimo 26 semanas observadas distribuídas por pelo menos 175 dias. Com histórico insuficiente, `consumoPrevisto`, `confianca` e `metodo` são `null`, `dadosSuficientes` é `false` e `observacao` explica a insuficiência. O CSV sintético não é carregado diretamente pelo modelo; scripts de desenvolvimento também podem registrar movimentações sintéticas no banco, que são identificadas pela rota de análise.
+
+#### Análises ampliadas do estoque
+
+`GET /api/v1/analises/estoque` — autenticado; todos os resultados respeitam a unidade da sessão. Retorna médias históricas e estimadas de consumo diário/semanal, dias estimados até o estoque mínimo, anomalias de saída detectadas por SSA, risco de saldo restante na validade e perfis de demanda agrupados por K-Means.
+
+```json
+{
+  "geradoEm": "2026-12-10T15:30:00Z",
+  "diasHistorico": 183,
+  "incluiHistoricoSintetico": true,
+  "riscosValidadeAvaliaveis": true,
+  "consumo": [
+    {
+      "medicamentoId": "4", "medicamento": "Dipirona 500 mg", "unidade": "comprimidos",
+      "estoqueAtual": 80, "estoqueMinimo": 100, "estoqueUtilizavel": 80,
+      "diasHistorico": 183, "semanasHistorico": 27,
+      "mediaDiariaHistorica": 1.2, "mediaSemanalHistorica": 8.4,
+      "mediaDiariaPrevista": 1.1, "mediaSemanalPrevista": 7.7,
+      "consumoPrevisto30Dias": 33.0, "diasAteEstoqueMinimo": 0,
+      "riscoEstoque": "CRITICO", "dadosSuficientes": true, "perfilDemanda": "Perfil 1"
+    }
+  ],
+  "anomalias": [], "riscosDeValidade": [], "perfisDemanda": []
+}
+```
+
+Previsões, anomalias e perfis exigem pelo menos 26 semanas de movimentações; sem elas, esses resultados ficam ausentes para o medicamento. A média histórica inclui dias/semanas sem saída no período observado. A previsão futura usa a média das primeiras quatro semanas calculadas pelo SSA. O risco de validade estima o saldo por lote considerando consumo projetado e a ordem de vencimento (FEFO). `riscosValidadeAvaliaveis` informa se todos os lotes próximos da validade puderam ser avaliados. Indicadores podem refletir dados sintéticos quando `incluiHistoricoSintetico` é `true`. Prazo de fornecedor não é registrado, então a API não estima datas de reposição.
 
 ### Administração de usuários
 
@@ -442,7 +471,7 @@ Ao iniciar, o backend aplica migrations automaticamente. O seed e credenciais de
 - Swagger só é registrado em Development.
 - Algumas ações ainda retornam erros sem um corpo estruturado comum.
 - O dashboard conta medicamentos globalmente, enquanto estoque/lotes e movimentos respeitam a unidade da sessão.
-- O snapshot SQL é local e está coberto pelo `.gitignore`; não deve ser publicado.
+- Os scripts SQL, diagramas e snapshot do banco estão reunidos em `Database/`. O snapshot serve apenas para desenvolvimento.
 - A aplicação usa uma chave JWT de fallback para desenvolvimento. Implantações precisam definir `Jwt__Key` por configuração segura.
 
 ## 9. Arquitetura tecnológica
@@ -462,7 +491,7 @@ Backend ASP.NET Core / .NET 8
      ├── Controllers: rotas, autenticação e autorização
      ├── Application/Abstractions: contratos de serviços
      ├── Persistence + Entity Framework Core: consultas, transações e migrations
-     └── Forecasting + ML.NET SSA: previsão de consumo
+     └── Forecasting + ML.NET SSA/K-Means: previsões e perfis de demanda
      │ SQL via Pomelo.EntityFrameworkCore.MySql
      ▼
 Banco MySQL 8
@@ -473,7 +502,7 @@ Banco MySQL 8
 - **Frontend:** Angular 22, TypeScript e RxJS. Repositórios HTTP (`HttpInventoryRepository` e `HttpWorkspaceRepository`) convertem os modelos da interface para os contratos JSON da API. O `AuthService` mantém o token de acesso em memória.
 - **Backend:** ASP.NET Core sobre .NET 8. Controllers expõem endpoints REST; JWT Bearer protege chamadas; políticas distinguem operações de farmácia e gestão. O CORS permite a origem do frontend configurada em `FrontendOrigin`.
 - **Persistência:** MySQL 8 e Entity Framework Core 8 usando Pomelo. `HospitalDbContext` mapeia entidades; migrations evoluem o esquema e são aplicadas na inicialização.
-- **Previsão:** ML.NET TimeSeries com SSA consome saídas semanais reais do MySQL. A previsão é calculada no backend e devolvida pelo endpoint HTTP; o CSV sintético serve para testes/avaliação e não é usado como histórico hospitalar.
+- **Análises:** ML.NET TimeSeries com SSA prevê consumo e detecta picos de saída; K-Means agrupa medicamentos por volume e variabilidade. Saldos e validade vêm do MySQL. Dados sintéticos gravados na tabela de movimentações são sinalizados para evitar confundi-los com histórico real.
 - **Contrato de transporte:** JSON sobre HTTP local e HTTPS em implantação. As respostas incluem códigos HTTP, e os erros inesperados são traduzidos pelo middleware global para uma resposta JSON com identificador de correlação.
 
 ### Como os dados percorrem o sistema

@@ -1,6 +1,6 @@
 # Local database snapshots can contain account and session data.
-GestaoVital/Data/gestaovital_v2.sql
-GestaoVital/Data/*.dump.sql
+Database/gestaovital_v2.sql
+Database/*.dump.sql
 
 # .NET build output
 **/bin/

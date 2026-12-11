@@ -15,6 +15,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddScoped<IInventoryService, EfInventoryService>();
+builder.Services.AddScoped<IInventoryAnalyticsService, InventoryAnalyticsService>();
 builder.Services.AddSingleton<SsaConsumptionForecaster>();
 builder.Services.AddDbContext<HospitalDbContext>(options => options.UseMySql(connection, ServerVersion.AutoDetect(connection)));
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins(builder.Configuration["FrontendOrigin"] ?? "http://localhost:4200").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
