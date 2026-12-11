@@ -4,19 +4,19 @@ O backend está em um único projeto ASP.NET Core .NET 8. Controllers e DTOs fic
 
 ## Executar frontend e backend
 
-Requisitos: .NET 8 SDK, Node.js/npm, MySQL 8 local em execução e o serviço MySQL acessível. Para preparar a conta e o banco MySQL uma vez, execute como administrador:
+Requisitos: .NET 8 SDK, Node.js/npm e Ubuntu/Debian com `apt-get` e `dpkg-deb`. Na primeira execução, o launcher baixa os pacotes oficiais do MySQL 8 para `~/.local/share/gestaovital/mysql`, inicializa um servidor local sem Docker ou privilégios administrativos e mantém os dados nessa pasta. A porta padrão é `3308` para não colidir com outro MySQL instalado.
 
 ```bash
-mysql -u root -p < 'gestal api/GestaoVital/scripts/setup-local-mysql.sql'
+mysql -u root -p < 'gestaoApi/GestaoVital/scripts/setup-local-mysql.sql'
 ```
 
 Para restaurar o banco local preservado neste workspace, importe o dump (ele fica fora do Git por conter dados de desenvolvimento):
 
 ```bash
-mysql -u root -p < 'gestal api/GestaoVital/Data/gestaovital_v2.sql'
+mysql -u root -p < 'gestaoApi/GestaoVital/Data/gestaovital_v2.sql'
 ```
 
-O usuário de desenvolvimento padrão é `app`, com senha `local-app-change-me`. Configure `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER` e `MYSQL_PASSWORD` para substituir esses padrões. O dump local, se disponível, fica em `Data/gestaovital_v2.sql` e é ignorado pelo Git por conter dados de desenvolvimento.
+Para usar um MySQL externo, execute o setup acima e configure `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER` e `MYSQL_PASSWORD`. O padrão gerenciado pelo launcher usa a conta `app` / `local-app-change-me`. O dump local é restaurado automaticamente na primeira inicialização e fica em `Data/gestaovital_v2.sql`, ignorado pelo Git por conter dados de desenvolvimento.
 
 Na raiz do repositório, inicie tudo com:
 
@@ -24,7 +24,7 @@ Na raiz do repositório, inicie tudo com:
 ./run-local.sh
 ```
 
-O comando instala dependências npm caso ainda não existam, inicia a API em `http://localhost:5080`, Swagger em `/swagger` e frontend em `http://localhost:4200`; `Ctrl+C` encerra os dois processos. As migrations são aplicadas na inicialização da API. No MySQL local de desenvolvimento, a conta inicial é `admin@gestaovital.local` / `Admin123!`.
+O comando prepara MySQL e dependências npm caso ainda não existam, inicia API em `http://localhost:5080`, Swagger em `/swagger` e frontend em `http://localhost:4200`; `Ctrl+C` encerra os processos iniciados. As migrations são aplicadas na inicialização da API. No banco de desenvolvimento incluído, a conta inicial é `admin@gestaovital.local` / `Admin123!`.
 
 ## Previsão e dados sintéticos
 

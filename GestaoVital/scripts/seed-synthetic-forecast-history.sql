@@ -1,6 +1,6 @@
 -- Synthetic training history for the local development database only.
 -- Run from the repository root after setting up local MySQL:
--- MYSQL_PWD=local-app-change-me mysql --protocol=tcp -h127.0.0.1 -P3306 -uapp -D gestaovital_v2 < 'gestal api/GestaoVital/scripts/seed-synthetic-forecast-history.sql'
+-- MYSQL_PWD=local-app-change-me mysql --protocol=tcp -h127.0.0.1 -P3308 -uapp -D gestaovital_v2 < 'gestaoApi/GestaoVital/scripts/seed-synthetic-forecast-history.sql'
 -- Adds exactly 7 SAIDA movements per calendar day for the prior six months,
 -- with weekly ENTRADA movements balancing each medicine's synthetic usage.
 -- It never changes estoque.Quantity. All inserted rows carry the marker below.

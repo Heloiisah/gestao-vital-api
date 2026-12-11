@@ -9,7 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
-var connection = builder.Configuration.GetConnectionString("MySql") ?? "Server=localhost;Port=3306;Database=gestaovital_v2;User=app;Password=local-app-change-me";
+var connection = builder.Configuration.GetConnectionString("MySql") ?? "Server=127.0.0.1;Port=3308;Database=gestaovital_v2;User=app;Password=local-app-change-me";
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "local-development-signing-key-change-before-deploy-12345";
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
