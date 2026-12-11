@@ -444,3 +444,50 @@ Ao iniciar, o backend aplica migrations automaticamente. O seed e credenciais de
 - O dashboard conta medicamentos globalmente, enquanto estoque/lotes e movimentos respeitam a unidade da sessão.
 - O snapshot SQL é local e está coberto pelo `.gitignore`; não deve ser publicado.
 - A aplicação usa uma chave JWT de fallback para desenvolvimento. Implantações precisam definir `Jwt__Key` por configuração segura.
+
+## 9. Arquitetura tecnológica
+
+O sistema é dividido em três camadas executáveis: frontend Angular, backend ASP.NET Core e banco MySQL. O navegador conversa com o backend por HTTP/JSON; a API acessa o banco usando Entity Framework Core. O frontend não acessa o MySQL diretamente.
+
+```text
+Pessoa usuária
+     │ interage com
+     ▼
+Frontend Angular 22 + TypeScript
+     │ HTTP/JSON em /api/v1
+     │ Authorization: Bearer <accessToken>
+     │ cookie HttpOnly nas operações de sessão
+     ▼
+Backend ASP.NET Core / .NET 8
+     ├── Controllers: rotas, autenticação e autorização
+     ├── Application/Abstractions: contratos de serviços
+     ├── Persistence + Entity Framework Core: consultas, transações e migrations
+     └── Forecasting + ML.NET SSA: previsão de consumo
+     │ SQL via Pomelo.EntityFrameworkCore.MySql
+     ▼
+Banco MySQL 8
+```
+
+### Tecnologias por camada
+
+- **Frontend:** Angular 22, TypeScript e RxJS. Repositórios HTTP (`HttpInventoryRepository` e `HttpWorkspaceRepository`) convertem os modelos da interface para os contratos JSON da API. O `AuthService` mantém o token de acesso em memória.
+- **Backend:** ASP.NET Core sobre .NET 8. Controllers expõem endpoints REST; JWT Bearer protege chamadas; políticas distinguem operações de farmácia e gestão. O CORS permite a origem do frontend configurada em `FrontendOrigin`.
+- **Persistência:** MySQL 8 e Entity Framework Core 8 usando Pomelo. `HospitalDbContext` mapeia entidades; migrations evoluem o esquema e são aplicadas na inicialização.
+- **Previsão:** ML.NET TimeSeries com SSA consome saídas semanais reais do MySQL. A previsão é calculada no backend e devolvida pelo endpoint HTTP; o CSV sintético serve para testes/avaliação e não é usado como histórico hospitalar.
+- **Contrato de transporte:** JSON sobre HTTP local e HTTPS em implantação. As respostas incluem códigos HTTP, e os erros inesperados são traduzidos pelo middleware global para uma resposta JSON com identificador de correlação.
+
+### Como os dados percorrem o sistema
+
+1. O Angular envia uma chamada ao caminho relativo `/api/v1`. No desenvolvimento, `frontend/proxy.conf.json` encaminha `/api` para `http://localhost:5080`; assim, o navegador usa a mesma origem do servidor Angular.
+2. O interceptor acrescenta `Authorization: Bearer <accessToken>` às chamadas autenticadas. Se o access token expirar, o frontend tenta renová-lo usando o cookie HttpOnly e repete a chamada original após receber um novo token.
+3. O ASP.NET Core valida token, papel e escopo de unidade, encaminha a operação ao controller e à lógica de persistência.
+4. O Entity Framework Core consulta ou altera MySQL. Recebimento de lotes e movimentações agrupam atualização de saldo, histórico e chave de idempotência em transação.
+5. A API serializa o resultado em JSON e o Angular atualiza os estados exibidos na interface.
+
+Em produção, `apiBaseUrl` continua relativo a `/api/v1`; a hospedagem deve encaminhar esse caminho à API e servir o frontend sob a origem esperada, ou configurar `FrontendOrigin` e o proxy reverso para as origens usadas. O CORS da API permite credenciais para o fluxo de cookie de renovação.
+
+### Endereços locais
+
+- Frontend Angular: `http://localhost:4200`.
+- API: `http://localhost:5080`; rotas de negócio em `/api/v1`, health check em `/health` e Swagger em `/swagger` durante Development.
+- MySQL: endereço e porta são definidos em `ConnectionStrings__MySql`; a configuração de desenvolvimento documentada pelo launcher usa a porta `3308`.
