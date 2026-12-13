@@ -1,3 +1,5 @@
+-- Bootstrap não destrutivo usado somente pelo launcher Linux run-local.sh.
+-- Cria o banco/usuário se ainda não existirem; não cria tabelas nem remove dados.
 -- Execute uma vez como administrador no MySQL local.
 CREATE DATABASE IF NOT EXISTS gestaovital_v2
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
