@@ -12,7 +12,7 @@ Requisitos Linux: .NET 8 SDK; `run-local.sh` também requer Node.js/npm e Ubuntu
 
 ### Windows 10/11 x64 com MySQL instalado
 
-Instale o .NET 8 SDK, Node.js LTS e MySQL 8. Para criar o banco inteiramente pelos scripts SQL, siga `../../Database/README.md`. No Visual Studio, abra `GestaoVital.csproj`, configure o perfil `http` em `Properties/launchSettings.json` com a conexão para seu MySQL e clique em **Play**. A API não inicia o servidor MySQL; ele precisa estar ativo separadamente.
+Instale o .NET 8 SDK, Node.js LTS e MySQL 8. Para criar o banco inteiramente pelos scripts SQL, siga `../../Database/README.md`. No Visual Studio, abra `GestaoVital.csproj`, configure o perfil `http` em `Properties/launchSettings.json` e clique em **Play**. A conexão pode vir das variáveis de ambiente, de `appsettings.Development.json` ou do arquivo local opcional `appsettings.Local.json`. Esse arquivo fica fora do Git para manter senhas locais fora do repositório. A API não inicia o servidor MySQL; ele precisa estar ativo separadamente.
 
 No PowerShell, o comando equivalente para iniciar apenas a API é:
 
@@ -24,7 +24,7 @@ $env:Jwt__Key = 'local-development-signing-key-change-before-deploy-12345'
 dotnet run --runtime win-x64 --project .\gestaoApi\GestaoVital\GestaoVital.csproj --no-launch-profile
 ```
 
-O Swagger fica em `http://localhost:5080/swagger`. Em outro terminal, inicie o Angular com `npm --prefix frontend install` e `npm --prefix frontend start`; acesse `http://localhost:4200`.
+O Swagger abre em `http://localhost:5080/`; o documento OpenAPI fica em `/swagger/v1/swagger.json`. Em outro terminal, inicie o Angular com `npm --prefix frontend install` e `npm --prefix frontend start`; acesse `http://localhost:4200`.
 
 ## Dados e previsão
 

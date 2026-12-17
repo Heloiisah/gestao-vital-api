@@ -1,6 +1,7 @@
 # Local database snapshots can contain account and session data.
 Database/gestaovital_v2.sql
 Database/*.dump.sql
+appsettings.Local.json
 
 # .NET build output
 **/bin/

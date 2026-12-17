@@ -6,14 +6,28 @@ using GestaoVital.Forecasting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
-var connection = builder.Configuration.GetConnectionString("MySql") ?? "Server=127.0.0.1;Port=3308;Database=gestaovital_v2;User=app;Password=local-app-change-me";
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "local-development-signing-key-change-before-deploy-12345";
+var localSettings = new ConfigurationBuilder()
+    .SetBasePath(builder.Environment.ContentRootPath)
+    .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true)
+    .Build();
+var connection = builder.Configuration.GetConnectionString("MySql")
+    ?? localSettings.GetConnectionString("MySql")
+    ?? "Server=127.0.0.1;Port=3308;Database=gestaovital_v2;User=app;Password=local-app-change-me";
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? localSettings["Jwt:Key"]
+    ?? "local-development-signing-key-change-before-deploy-12345";
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options => options.SwaggerDoc("v1", new OpenApiInfo
+{
+    Title = "GestaoVital API",
+    Version = "v1",
+    Description = "API para gerenciamento do sistema GestaoVital."
+}));
 builder.Services.AddScoped<IInventoryService, EfInventoryService>();
 builder.Services.AddScoped<IInventoryAnalyticsService, InventoryAnalyticsService>();
 builder.Services.AddSingleton<SsaConsumptionForecaster>();
@@ -23,7 +37,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.AddAuthorization(options => { options.AddPolicy("farmacia", policy => policy.RequireRole("farmacia", "gestao")); options.AddPolicy("gestao", policy => policy.RequireRole("gestao")); });
 
 var app = builder.Build();
-if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
+app.UseSwagger();
+app.UseSwaggerUI(options =>
+{
+    options.RoutePrefix = string.Empty;
+    options.SwaggerEndpoint("/swagger/v1/swagger.json", "GestaoVital API v1");
+});
 app.Use(async (context, next) =>
 {
     try { await next(); }
