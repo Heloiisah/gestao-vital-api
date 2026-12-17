@@ -24,14 +24,17 @@ public sealed class SsaConsumptionForecaster
         var rawForecast = result.Forecast.Take(horizon).Select(value => (double)value).ToArray();
         if (rawForecast.Length != horizon) return null;
         var adjusted = rawForecast.Any(value => !double.IsFinite(value) || value < 0 || value > maximumWeeklyUnits);
-        var weeklyForecast = rawForecast
-            .Select(value => double.IsFinite(value) ? Math.Clamp(value, 0, maximumWeeklyUnits) : maximumWeeklyUnits)
-            .ToArray();
+        var weeklyForecast = adjusted
+            ? BuildWeightedAverageFallback(series, horizon, maximumWeeklyUnits)
+            : rawForecast.Select(value => Math.Clamp(value, 0, maximumWeeklyUnits)).ToArray();
         var total = weeklyForecast.Sum();
         var lower = SumBound(result.Lower, horizon, maximumWeeklyUnits);
         var upper = SumBound(result.Upper, horizon, maximumWeeklyUnits);
-        var confidence = adjusted ? 0 : upper > lower ? Math.Clamp(1 - (upper - lower) / Math.Max(total, 1), 0, 1) : 0;
-        return new ForecastResult(total, confidence, adjusted ? "ML.NET SSA com limite histórico" : "ML.NET SSA", weeklyForecast);
+        var confidence = adjusted
+            ? EstimateHistoricalReliability(series)
+            : upper > lower ? Math.Clamp(1 - (upper - lower) / Math.Max(total, 1), 0, 1) : 0;
+        var method = adjusted ? "Média ponderada das últimas semanas (SSA instável)" : "ML.NET SSA";
+        return new ForecastResult(total, confidence, method, weeklyForecast);
     }
     public double? EvaluateMae(IReadOnlyList<float> series, int holdoutWeeks = 8)
     {
@@ -43,6 +46,24 @@ public sealed class SsaConsumptionForecaster
     }
     private static double SumBound(IReadOnlyList<float> values, int horizon, double maximumWeeklyUnits) =>
         values.Take(horizon).Sum(value => float.IsFinite(value) ? Math.Clamp(value, 0, maximumWeeklyUnits) : maximumWeeklyUnits);
+
+    private static double[] BuildWeightedAverageFallback(IReadOnlyList<float> series, int horizon, double maximumWeeklyUnits)
+    {
+        var recent = series.TakeLast(Math.Min(8, series.Count)).ToArray();
+        var totalWeight = recent.Length * (recent.Length + 1) / 2d;
+        var weightedAverage = recent.Select((value, index) => value * (index + 1)).Sum() / totalWeight;
+        var weeklyUnits = Math.Clamp(weightedAverage, 0, maximumWeeklyUnits);
+        return Enumerable.Repeat(weeklyUnits, horizon).ToArray();
+    }
+
+    private static double EstimateHistoricalReliability(IReadOnlyList<float> series)
+    {
+        var mean = series.Average();
+        var variance = series.Sum(value => Math.Pow(value - mean, 2)) / series.Count;
+        var variation = Math.Sqrt(variance) / Math.Max(mean, 1);
+        var historyCoverage = Math.Min(1, series.Count / 52d);
+        return Math.Clamp(historyCoverage / (1 + variation), 0, 1);
+    }
 
     private sealed class Observation { public float Units { get; set; } }
     private sealed class ForecastOutput { [VectorType] public float[] Forecast { get; set; }=[]; [VectorType] public float[] Lower { get; set; }=[]; [VectorType] public float[] Upper { get; set; }=[]; }
