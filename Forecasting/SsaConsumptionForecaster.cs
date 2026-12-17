@@ -10,15 +10,28 @@ public sealed class SsaConsumptionForecaster
     public ForecastResult? Forecast(IReadOnlyList<float> weeklyUnits, int horizonDays)
     {
         if (weeklyUnits.Count < 26) return null;
-        var data = _ml.Data.LoadFromEnumerable(weeklyUnits.Select(value => new Observation { Units = Math.Max(0, value) }));
+        var series = weeklyUnits.Select(value => float.IsFinite(value) ? Math.Max(0, value) : 0).ToArray();
+        var data = _ml.Data.LoadFromEnumerable(series.Select(value => new Observation { Units = value }));
         var horizon = (int)Math.Ceiling(horizonDays / 7d);
-        var pipeline = _ml.Forecasting.ForecastBySsa(nameof(ForecastOutput.Forecast), nameof(Observation.Units), windowSize: 8, seriesLength: 52, trainSize: weeklyUnits.Count, horizon: horizon, confidenceLevel: 0.90f, confidenceLowerBoundColumn: nameof(ForecastOutput.Lower), confidenceUpperBoundColumn: nameof(ForecastOutput.Upper));
+        var windowSize = Math.Min(8, series.Length / 3);
+        var seriesLength = Math.Min(52, series.Length);
+        var pipeline = _ml.Forecasting.ForecastBySsa(nameof(ForecastOutput.Forecast), nameof(Observation.Units), windowSize: windowSize, seriesLength: seriesLength, trainSize: series.Length, horizon: horizon, confidenceLevel: 0.90f, confidenceLowerBoundColumn: nameof(ForecastOutput.Lower), confidenceUpperBoundColumn: nameof(ForecastOutput.Upper));
         var engine = pipeline.Fit(data).CreateTimeSeriesEngine<Observation, ForecastOutput>(_ml);
         var result = engine.Predict();
-        var total = result.Forecast.Take(horizon).Sum();
-        var lower = result.Lower.Take(horizon).Sum(); var upper = result.Upper.Take(horizon).Sum();
-        var confidence = upper > lower ? Math.Clamp(1 - (upper - lower) / Math.Max(total, 1), 0, 1) : 0;
-        return new ForecastResult(Math.Max(0, total), confidence, "ML.NET SSA", result.Forecast.Take(horizon).Select(value => (double)Math.Max(0, value)).ToArray());
+        var sorted = series.Order().ToArray();
+        var percentile95 = sorted[Math.Clamp((int)Math.Ceiling(sorted.Length * 0.95) - 1, 0, sorted.Length - 1)];
+        var maximumWeeklyUnits = Math.Max(1d, Math.Max(percentile95 * 2d, series.Average() * 4d));
+        var rawForecast = result.Forecast.Take(horizon).Select(value => (double)value).ToArray();
+        if (rawForecast.Length != horizon) return null;
+        var adjusted = rawForecast.Any(value => !double.IsFinite(value) || value < 0 || value > maximumWeeklyUnits);
+        var weeklyForecast = rawForecast
+            .Select(value => double.IsFinite(value) ? Math.Clamp(value, 0, maximumWeeklyUnits) : maximumWeeklyUnits)
+            .ToArray();
+        var total = weeklyForecast.Sum();
+        var lower = SumBound(result.Lower, horizon, maximumWeeklyUnits);
+        var upper = SumBound(result.Upper, horizon, maximumWeeklyUnits);
+        var confidence = adjusted ? 0 : upper > lower ? Math.Clamp(1 - (upper - lower) / Math.Max(total, 1), 0, 1) : 0;
+        return new ForecastResult(total, confidence, adjusted ? "ML.NET SSA com limite histórico" : "ML.NET SSA", weeklyForecast);
     }
     public double? EvaluateMae(IReadOnlyList<float> series, int holdoutWeeks = 8)
     {
@@ -28,6 +41,9 @@ public sealed class SsaConsumptionForecaster
         if (prediction is null || prediction.Count < holdoutWeeks) return null;
         return prediction.Zip(series.Skip(series.Count - holdoutWeeks), (forecast, actual) => Math.Abs(forecast - actual)).Average();
     }
+    private static double SumBound(IReadOnlyList<float> values, int horizon, double maximumWeeklyUnits) =>
+        values.Take(horizon).Sum(value => float.IsFinite(value) ? Math.Clamp(value, 0, maximumWeeklyUnits) : maximumWeeklyUnits);
+
     private sealed class Observation { public float Units { get; set; } }
     private sealed class ForecastOutput { [VectorType] public float[] Forecast { get; set; }=[]; [VectorType] public float[] Lower { get; set; }=[]; [VectorType] public float[] Upper { get; set; }=[]; }
 }
