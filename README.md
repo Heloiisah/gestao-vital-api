@@ -31,3 +31,5 @@ O Swagger abre em `http://localhost:5080/`; o documento OpenAPI fica em `/swagge
 Os endpoints analíticos ajustam o ML.NET SSA com saídas semanais por medicamento e exigem ao menos 26 semanas distribuídas em 175 dias. O CSV em `TrainingData/` e o histórico SQL opcional são sintéticos e validam a pipeline; não representam consumo hospitalar real. Previsões apoiam o planejamento de estoque.
 
 Veja [Implementação e uso de ML](docs/implementacao-ml.md) para detalhes sobre SSA, detecção de picos, perfis K-Means, limites das estimativas e endpoints consumidos pela interface.
+
+Veja também [Visão geral de tecnologias e implementação](docs/visao-geral-tecnologias-e-implementacao.md) para a arquitetura completa do frontend, API e banco de dados.
