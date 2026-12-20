@@ -33,3 +33,4 @@ Os endpoints analíticos ajustam o ML.NET SSA com saídas semanais por medicamen
 Veja [Implementação e uso de ML](docs/implementacao-ml.md) para detalhes sobre SSA, detecção de picos, perfis K-Means, limites das estimativas e endpoints consumidos pela interface.
 
 Veja também [Visão geral de tecnologias e implementação](docs/visao-geral-tecnologias-e-implementacao.md) para a arquitetura completa do frontend, API e banco de dados.
+Versão em PDF: [gestaovital-visao-geral.pdf](docs/gestaovital-visao-geral.pdf).
